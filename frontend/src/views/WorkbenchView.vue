@@ -5,7 +5,7 @@
         <h2>{{ meta.name }}</h2>
         <p class="page-desc">{{ meta.desc }}</p>
       </div>
-      <div class="page-actions">
+    <div class="page-actions">
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
           登记{{ meta.entity }}
         </button>
@@ -14,6 +14,15 @@
         </button>
       </div>
     </header>
+
+    <RouterLink
+      v-if="props.moduleKey === 'inspection' || props.moduleKey === 'photo_log'"
+      to="/photo_handover"
+      class="handover-entry"
+      data-testid="handover-entry-link"
+    >
+      影像归属交接与补证权限办理（I8 本轮：P16/P17 移交、补近景、原件核收、签认归档）→
+    </RouterLink>
 
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
@@ -192,3 +201,19 @@ async function reload() {
 
 onMounted(reload)
 </script>
+
+<style scoped>
+.handover-entry {
+  display: block;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid #708c70;
+  border-radius: 8px;
+  background: #e6ede7;
+  color: #163e32;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.handover-entry:hover { background: #dce9cc; }
+</style>

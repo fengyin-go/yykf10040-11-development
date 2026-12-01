@@ -1,6 +1,5 @@
-"""业务路由汇总：所有模块共用一套资源路由，由领域服务完成分派。"""
-from __future__ import annotations
+"""业务路由汇总：通用资源路由按模块 key 分派，影像归属交接走专用领域路由。"""
+from app.routers import handover, resource
 
-from app.routers import resource
-
-ROUTERS = [resource]
+# 专用路由在前：/api/handover/... 不会被 /api/{module}/{entry_id} 动态路由吞掉。
+ROUTERS = [handover, resource]

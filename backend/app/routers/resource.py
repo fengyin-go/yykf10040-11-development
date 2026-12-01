@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 
 from app.schemas import ActionPayload, ActionResult, EntryPayload, PageResult
 from app.services import service_for
+from app.services.handover_domain import DomainError
 
 router = APIRouter(prefix="/api", tags=["业务资源"])
 
@@ -19,6 +20,15 @@ def require_service(module: str):
     if service is None:
         raise HTTPException(status_code=404, detail=f"未知业务模块：{module}")
     return service
+
+
+def actor_from(request: Request, explicit: str | None) -> str | None:
+    """办理人优先取请求体 actor，其次取 X-Actor 头；解析失败交给领域层报错。"""
+    raw = explicit or request.headers.get("x-actor")
+    if raw is None or not str(raw).strip():
+        return None
+    # 仅做透传；身份合法性由领域层 resolve_actor 校验。
+    return str(raw).strip()
 
 
 @router.get("/{module}", response_model=PageResult[dict])
@@ -57,7 +67,7 @@ def export_entries(
     items, _ = service.list_entries(
         filters=filters, keyword=keyword, status=status, page=1, size=1_000_000)
     output = io.StringIO()
-    output.write("\ufeff")
+    output.write("﻿")  # UTF-8 BOM，方便 Excel 直接打开中文 CSV
     writer = csv.writer(output, lineterminator="\n")
     writer.writerow(["id", *service.LIST_FIELDS, "status"])
     for item in items:
@@ -83,16 +93,26 @@ def get_entry(module: str, entry_id: int) -> dict[str, Any]:
 
 
 @router.post("/{module}", response_model=ActionResult)
-def create_entry(module: str, payload: EntryPayload) -> ActionResult:
+def create_entry(module: str, payload: EntryPayload, request: Request) -> ActionResult:
     service = require_service(module)
-    entry, missing = service.create_entry(payload.values)
+    actor = actor_from(request, payload.actor)
+    try:
+        entry, missing = service.create_entry(payload.values, actor=actor)
+    except DomainError as exc:
+        return ActionResult(ok=False, message=str(exc))
     if missing:
         return ActionResult(ok=False, message=f"缺少必填字段：{'、'.join(missing)}")
     return ActionResult(ok=True, message=f"{service.ENTITY}已登记", entry=entry)
 
 
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
-def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
+def run_action(module: str, entry_id: int, payload: ActionPayload, request: Request) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
+    actor = actor_from(request, payload.actor)
+    try:
+        entry, message = service.run_action(
+            entry_id, payload.action.strip(), actor=actor, values=payload.values
+        )
+    except DomainError as exc:
+        return ActionResult(ok=False, message=str(exc))
     return ActionResult(ok=entry is not None, message=message, entry=entry)
